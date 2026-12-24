@@ -206,28 +206,46 @@ fn creates_local_folders() {
     assert!(!p.dir.join("prefs.js.pst2mbox-backup2").exists());
 }
 
-/// Another process holds the lock the way Thunderbird does.
+/// Holds the lock the way Thunderbird does while `f` runs.
 #[cfg(unix)]
-#[test]
-fn refuses_while_thunderbird_runs() {
+fn while_locked(p: &Profile, f: impl FnOnce()) {
     use std::io::{BufRead, BufReader};
     use std::process::{Command, Stdio};
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let (d, p) = setup("tb-running", PREFS);
-    let lock = p.dir.join(".parentlock");
-    fs::write(&lock, "").unwrap();
-    assert!(!is_running(&p.dir), "a lock file left behind means nothing");
+    // The lock belongs to a process, so it takes another one
     let script = "import fcntl,sys\nf=open(sys.argv[1],'w')\nfcntl.lockf(f,fcntl.LOCK_EX)\nprint('ok',flush=True)\nsys.stdin.read()";
-    let child =
-        Command::new("python3").args(["-c", script]).arg(&lock).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
-    let mut child = child.unwrap();
+    let mut child = Command::new("python3")
+        .args(["-c", script])
+        .arg(p.dir.join(".parentlock"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut String::new()).unwrap();
-    assert!(is_running(&p.dir));
-    let e = import(&d, &p, "server2", Options::default()).err().unwrap();
-    assert!(e.contains("Thunderbird is open"), "{e}");
-    assert!(!mail(&p).exists());
+    f();
     drop(child.stdin.take());
     child.wait().unwrap();
+}
+
+/// Holds the lock the way Thunderbird does while `f` runs.
+#[cfg(windows)]
+fn while_locked(p: &Profile, f: impl FnOnce()) {
+    use std::os::windows::fs::OpenOptionsExt;
+    let _lock = fs::OpenOptions::new().write(true).share_mode(0).open(p.dir.join("parent.lock")).unwrap();
+    f();
+}
+
+#[test]
+fn refuses_while_thunderbird_runs() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let (d, p) = setup("tb-running", PREFS);
+    fs::write(p.dir.join(if cfg!(windows) { "parent.lock" } else { ".parentlock" }), "").unwrap();
+    assert!(!is_running(&p.dir), "a lock file left behind means nothing");
+    while_locked(&p, || {
+        assert!(is_running(&p.dir));
+        let e = import(&d, &p, "server2", Options::default()).err().unwrap();
+        assert!(e.contains("Thunderbird is open"), "{e}");
+        assert!(!mail(&p).exists());
+    });
     assert!(!is_running(&p.dir));
     import(&d, &p, "server2", Options::default()).unwrap();
 }

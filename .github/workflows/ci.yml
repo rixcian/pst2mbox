@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, macos-latest, ubuntu-latest, ubuntu-24.04-arm ]
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - run: rustup default stable
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Check benchmark script syntax
+        if: runner.os == 'Windows'
+        shell: powershell # Windows PowerShell 5.1, which is what users have
+        run: |
+          $errors = $null
+          $path = (Resolve-Path bench/benchmark.ps1).Path
+          [void][Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
+          if ($errors) { $errors; exit 1 }
+
+  minimum-rust:
+    name: Minimum Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.88 --profile minimal
+      - run: cargo +1.88 check --locked
+
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc, exe: .exe }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: macos-x64, os: macos-latest, target: x86_64-apple-darwin }
+          # An old Ubuntu, so that the program also runs on distributions with an older glibc
+          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+    env:
+      # Do not require the Visual C++ runtime
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - run: rustup default stable
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - run: |
+          mkdir dist
+          cp target/${{ matrix.target }}/release/pst2mbox${{ matrix.exe }} dist/pst2mbox-${{ matrix.name }}${{ matrix.exe }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pst2mbox-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  app:
+    name: Desktop app (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc, test: true }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin, test: true }
+          - { name: macos-x64, os: macos-latest, target: x86_64-apple-darwin }
+          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, test: true }
+    env:
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+      - run: rustup toolchain install stable --profile minimal --component clippy --target ${{ matrix.target }}
+      - run: rustup default stable
+      - if: matrix.test
+        run: |
+          cargo clippy --locked -p pst2mbox-app --all-targets -- -D warnings
+          cargo test --locked -p pst2mbox-app
+      - run: cargo build --locked -p pst2mbox-app --profile app --target ${{ matrix.target }}
+      - name: Package
+        run: |
+          mkdir dist
+          built=target/${{ matrix.target }}/app/pst2mbox-app
+          name=pst2mbox-app-${{ matrix.name }}
+          case "$RUNNER_OS" in
+            Windows) cp "$built.exe" "dist/$name.exe" ;;
+            macOS)
+              app/packaging/macos.sh "$built" .
+              ditto -c -k --keepParent pst2mbox.app "dist/$name.zip" ;;
+            Linux)
+              mkdir "$name"
+              cp "$built" app/packaging/pst2mbox.desktop "$name"
+              cp assets/icon.png "$name/io.github.rixcian.pst2mbox.png"
+              tar -czf "dist/$name.tar.gz" "$name" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pst2mbox-app-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ test, minimum-rust, build, app ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in Cargo.toml
+        run: grep -qx "version = \"${TAG#v}\"" Cargo.toml
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Create release
+        run: |
+          cd release
+          sha256sum pst2mbox-* > SHA256SUMS.txt
+          cat > ../notes.md <<'EOF'
+          | System | Desktop app | Command line |
+          |---|---|---|
+          | Windows 10/11 | `pst2mbox-app-windows-x64.exe` | `pst2mbox-windows-x64.exe` |
+          | macOS, Apple Silicon | `pst2mbox-app-macos-arm64.zip` | `pst2mbox-macos-arm64` |
+          | macOS, Intel | `pst2mbox-app-macos-x64.zip` | `pst2mbox-macos-x64` |
+          | Linux, x86-64 | `pst2mbox-app-linux-x64.tar.gz` | `pst2mbox-linux-x64` |
+          | Linux, ARM64 | | `pst2mbox-linux-arm64` |
+
+          On macOS and Linux, make the command line program executable first: `chmod +x pst2mbox-*`.
+          The programs are not signed. If macOS blocks the file, run `xattr -d com.apple.quarantine <file>`.
+          EOF
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "pst2mbox ${TAG#v}" \
+            --notes-file ../notes.md --generate-notes ./*

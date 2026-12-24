@@ -1,0 +1,27 @@
+[package]
+name = "pst2mbox-app"
+version.workspace = true
+edition = "2021"
+# GPUI needs a newer version than the command line program
+rust-version = "1.101"
+description = "Desktop app of pst2mbox: moves Outlook PST/OST files into Thunderbird"
+license = "MIT"
+repository.workspace = true
+publish = false
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+gpui-kit = "1.1"
+jiff = "1"
+pst2mbox = { path = ".." }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[features]
+# Remote control for tests, see gpui_kit::driver. Never enable it in a release.
+driver = ["gpui-kit/driver"]
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

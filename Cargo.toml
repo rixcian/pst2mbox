@@ -1,0 +1,50 @@
+[workspace]
+members = ["app"]
+# The app takes long to build, so it is only built when asked for: cargo build -p pst2mbox-app
+default-members = ["."]
+
+[workspace.package]
+version = "3.0.0"
+repository = "https://github.com/rixcian/pst2mbox"
+
+[package]
+name = "pst2mbox"
+version.workspace = true
+edition = "2021"
+rust-version = "1.88"
+description = "Fast, parallel Outlook PST/OST to mbox converter"
+license = "MIT"
+readme = "README.md"
+keywords = ["outlook", "pst", "ost", "mbox", "email"]
+categories = ["command-line-utilities", "email"]
+repository.workspace = true
+publish = false
+
+[dependencies]
+anyhow = "1"
+base64-simd = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+clap = { version = "4", features = ["derive"] }
+codepage = "0.1"
+crc32fast = "1"
+encoding_rs = "0.8"
+flate2 = "1"
+memmap2 = "0.9"
+mime_guess = { version = "2", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+# For the app: nearly as fast, and much quicker to build
+[profile.app]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

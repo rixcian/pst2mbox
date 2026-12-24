@@ -1,0 +1,11 @@
+=== pst2mbox benchmark ===
+Date:     2026-12-24 11:14
+System:   13th Gen Intel(R) Core(TM) i9-13900H, 14 cores / 20 threads, 32 GB RAM
+Windows:  Microsoft Windows 11 Home (10.0.26200)
+PST on:   C: NVMe KINGSTON OM8PGP41024Q-AA (SSD, NVMe)
+Output on: C: NVMe KINGSTON OM8PGP41024Q-AA (SSD, NVMe)
+PST:      outlook.pst (47.50 GB)
+
+
+                                    Time        MB/s    Messages  Unreadable   Memory MB
+pst2mbox                         3.0 min         271       94821           0        1687

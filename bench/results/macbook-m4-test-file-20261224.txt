@@ -1,0 +1,8 @@
+=== pst2mbox benchmark ===
+Date:     2026-12-24 13:43
+System:   Apple M4, 10 cores, 24 GB RAM, macOS 26.3.1
+PST:      hard.pst (14.43 GB)
+
+
+                                    Time        MB/s    Messages  Unreadable   Memory MB
+pst2mbox                          45.9 s         322       25000           0           -

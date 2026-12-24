@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=pst2mbox
+Comment=Move Outlook mail into Thunderbird
+Exec=pst2mbox-app %f
+Icon=io.github.rixcian.pst2mbox
+Terminal=false
+Categories=Office;Email;
+StartupWMClass=io.github.rixcian.pst2mbox

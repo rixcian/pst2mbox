@@ -1,0 +1,36 @@
+name: Bug report
+description: Something fails or is converted incorrectly
+labels: [ bug ]
+body:
+  - type: markdown
+    attributes:
+      value: "**Do not attach PST, OST or mbox files.** They contain private mail, including deleted messages."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `pst2mbox --version`
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [ Windows, macOS (Apple Silicon), macOS (Intel), Linux (x86-64), Linux (ARM64) ]
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and complete output
+      description: Remove names and paths that you do not want to publish.
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes:
+      label: Which program created the file, and how large is it?
+      placeholder: Outlook 2016, 12 GB

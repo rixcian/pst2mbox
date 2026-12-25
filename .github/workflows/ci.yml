@@ -69,7 +69,7 @@ jobs:
       - run: |
           mkdir dist
           cp target/${{ matrix.target }}/release/pst2mbox${{ matrix.exe }} dist/pst2mbox-${{ matrix.name }}${{ matrix.exe }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pst2mbox-${{ matrix.name }}
           path: dist/*
@@ -121,7 +121,7 @@ jobs:
               cp assets/icon.png "$name/io.github.rixcian.pst2mbox.png"
               tar -czf "dist/$name.tar.gz" "$name" ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pst2mbox-app-${{ matrix.name }}
           path: dist/*
@@ -141,7 +141,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check that the tag matches the version in Cargo.toml
         run: grep -qx "version = \"${TAG#v}\"" Cargo.toml
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
